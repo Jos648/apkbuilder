@@ -104,7 +104,7 @@ configure_global_gradle(){
   mkdir -p "$HOME/.gradle"
   local gp="$HOME/.gradle/gradle.properties"
   touch "$gp"
-  node -e '
+  GP="$gp" PREFIX_VAL="$PREFIX" node -e '
     const fs = require("fs");
     const gp = process.env.GP;
     const prefix = process.env.PREFIX_VAL || "/data/data/com.termux/files/usr";
@@ -132,7 +132,7 @@ configure_global_gradle(){
       if (!seen.has(k)) lines.push(k + "=" + v);
     }
     fs.writeFileSync(gp, lines.join("\n") + "\n", "utf8");
-  ' GP="$gp" PREFIX_VAL="$PREFIX" 2>/dev/null || {
+  ' 2>/dev/null || {
     grep -q "android.aapt2FromMavenOverride" "$gp" || echo "android.aapt2FromMavenOverride=$PREFIX/bin/aapt2" >> "$gp"
   }
 }
@@ -174,7 +174,7 @@ setup_env(){
   if has_cmd pkg; then
     DEBIAN_FRONTEND=noninteractive pkg update -y || { err "pkg update hatasi (internet/repo kontrol edin)"; [ "$mode" = "interactive" ] && pause; return 1; }
     DEBIAN_FRONTEND=noninteractive pkg install -y -o Dpkg::Options::="--force-confold" \
-      openjdk-21 git nodejs aapt2 wget curl unzip zip termux-api imagemagick apksigner python || {
+      openjdk-21 git nodejs aapt2 wget curl unzip zip termux-api imagemagick apksigner python which || {
       err "Paket kurulum hatasi"
       [ "$mode" = "interactive" ] && pause
       return 1
@@ -1648,6 +1648,18 @@ keystore_menu(){
 # ──────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# apkforge.mjs-deki dirnaq xetasini duzeldir ve yarimciq paketleri tamamlayir
+prepare_web_studio(){
+  sed -i "s/'Dpkg::Options::=\"--force-confold\"',/\"Dpkg::Options::=--force-confold\",/" "$SCRIPT_DIR/apkforge.mjs"
+  if has_cmd dpkg; then
+    dpkg --force-confold --configure -a || warn "dpkg yarimciq paketleri tamamlaya bilmedi."
+  fi
+  # Web Studio Git/Node/npm/aapt2/ImageMagick-i 'which' ile axtarir
+  if ! has_cmd which && has_cmd pkg; then
+    pkg install -y which || warn "which paketi qurulmadi."
+  fi
+}
+
 case "${1:-}" in
   --setup)
     setup_env "auto"
@@ -1659,6 +1671,7 @@ case "${1:-}" in
     ;;
   --web)
     if [ -f "$SCRIPT_DIR/apkforge.mjs" ] && [ -f "$SCRIPT_DIR/apkforge-ui.mjs" ] && has_cmd node; then
+      prepare_web_studio
       exec node "$SCRIPT_DIR/apkforge.mjs"
     fi
     open_web_panel "daemon"
@@ -1685,6 +1698,7 @@ if [ -f "$SCRIPT_DIR/apkforge.mjs" ] && [ -f "$SCRIPT_DIR/apkforge-ui.mjs" ] && 
     termux-setup-storage
   fi
   if has_cmd node; then
+    prepare_web_studio
     exec node "$SCRIPT_DIR/apkforge.mjs"
   fi
 fi
